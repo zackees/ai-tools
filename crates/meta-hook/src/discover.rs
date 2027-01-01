@@ -60,10 +60,7 @@ pub fn enclosing_git_root(start: &Path) -> Option<PathBuf> {
         if candidate.exists() {
             return Some(cur);
         }
-        cur = match cur.parent() {
-            Some(p) => p.to_path_buf(),
-            None => return None,
-        };
+        cur = cur.parent()?.to_path_buf();
     }
 }
 
