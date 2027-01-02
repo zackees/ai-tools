@@ -6,7 +6,7 @@
 
 set -euo pipefail
 
-# shellcheck source=./env.sh
+# shellcheck disable=SC1091 # env.sh is checked on its own
 source "$(dirname "$0")/env.sh"
 
 echo "==> cargo fmt --check"

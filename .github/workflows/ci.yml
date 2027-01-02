@@ -1,9 +1,8 @@
-# Continuous integration: fmt / clippy / test.
+# Continuous integration: lint and test.
 #
 # Triggers:
-#   pull_request / merge_group -> fast lane (ubuntu-24.04 only). Keeps PRs
-#                                 and the merge queue cheap.
-#   push to main / nightly / dispatch -> full 6-OS matrix.
+#   pull_request / merge_group / push to main -> `soldr lint` only.
+#   nightly / dispatch -> lint and the full 6-OS test matrix (GEN-047).
 #
 # `CI summary` is the single required status check. It runs with
 # `if: always()` and derives its verdict from the run attempt's full job
@@ -33,32 +32,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  plan:
-    name: plan
+  lint:
+    name: lint
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      matrix: ${{ steps.m.outputs.matrix }}
+    timeout-minutes: 30
     steps:
-      - id: m
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT" = "pull_request" ] || [ "$EVENT" = "merge_group" ]; then
-            echo 'matrix=["ubuntu-24.04"]' >> "$GITHUB_OUTPUT"
-          else
-            echo 'matrix=["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","windows-11-arm","macos-15","macos-15-intel"]' >> "$GITHUB_OUTPUT"
-          fi
+      - name: Checkout
+        uses: actions/checkout@v4
 
+      - name: Setup soldr
+        uses: zackees/setup-soldr@v0
+        with:
+          toolchain: nightly-2026-11-13
+
+      - name: soldr lint
+        run: soldr lint --check
+
+  # Compiles the product, so nightly and manual runs only (GEN-047).
   ci:
     name: ${{ matrix.os }}
-    needs: plan
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.plan.outputs.matrix) }}
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm, macos-15, macos-15-intel]
     env:
       RUST_BACKTRACE: "1"
       CARGO_TERM_COLOR: always
@@ -77,19 +76,13 @@ jobs:
           s3-bucket: forge-ci-cache
           s3-endpoint: sfo3.digitaloceanspaces.com
 
-      - name: cargo fmt --check
-        run: soldr cargo fmt --all -- --check
-
-      - name: cargo clippy
-        run: soldr cargo clippy --all-targets --all-features -- -D warnings
-
       - name: cargo test
         run: soldr cargo test --all
 
   summary:
     name: CI summary
     if: always()
-    needs: [plan, ci]
+    needs: [lint, ci]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
