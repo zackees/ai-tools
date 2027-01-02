@@ -45,6 +45,10 @@ jobs:
         with:
           toolchain: nightly-2026-11-13
 
+      # soldr lint runs its pinned shellcheck through uv.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
       - name: soldr lint
         run: soldr lint --check
 
